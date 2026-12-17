@@ -16,9 +16,10 @@
     10) α = 180 − 57·(D mayor − D menor)/E → Fc  (Tabla 5)
     11) Vt = π·d·N/60000  (máx. 30 m/s)
     12) Pbk = Pb + adicional. Pb y el adicional se buscan solos en la
-        Tabla 2 (fila = rpm de la polea menor, columna = diámetro de
-        la polea menor, banda = K) para las 6 secciones (Z, A, B, C,
-        D, E) — ninguna queda pendiente.
+        Tabla 2 (fila = rpm del MOTOR, columna = diámetro de la polea
+        MOTORA — así lo hace el docente —, banda = K) para las 6
+        secciones (Z, A, B, C, D, E). Si la celda es una errata de
+        imprenta del catálogo (tabla2.erratas) se usa igual, con aviso.
     13) Pe = Pbk · Fcl · Fc ; Cantidad = Pc/Pe → entero superior
    No se pide "Nº de correa", "polea tensora", "prestación base" ni
    "adicional por relación": la app los deriva sola. Si se quiere
@@ -130,7 +131,13 @@
     if (idxBanda === -1) idxBanda = CORREAS_DATA.tabla2.bandas.length - 1;
     const adicional = fila.ad[idxBanda];
 
-    return { pb: pb, adicional: adicional, filaN: fila.n, diamUsado: diamUsado, idxBanda: idxBanda };
+    // ¿Alguna de las dos celdas usadas es una errata conocida del catálogo?
+    const erratas = (CORREAS_DATA.tabla2.erratas || []).filter(function (e) {
+      return e.seccion === seccion && e.n === fila.n &&
+        ((e.tipo === "pb" && e.col === diamUsado) || (e.tipo === "ad" && e.col === idxBanda));
+    });
+
+    return { pb: pb, adicional: adicional, filaN: fila.n, diamUsado: diamUsado, idxBanda: idxBanda, erratas: erratas };
   }
 
   /* ---------- Cálculo ---------- */
@@ -196,14 +203,27 @@
     }
 
     // 4) y 5) Longitudes de correa
+    // Cada término se trunca por separado y después se suma, como se hace
+    // a mano (así la suma que muestra el paso a paso cierra exacta).
     const sumaD = datos.D + datos.d;
     const restaD = datos.D - datos.d;
-    const Labierto = truncar(2 * E + (Math.PI / 2) * sumaD + (restaD * restaD) / (4 * E), 3);
-    const Lcruzado = truncar(2 * E + (Math.PI / 2) * sumaD + (sumaD * sumaD) / (4 * E), 3);
+    const terminos = {
+      t1: truncar(2 * E, 3),
+      t2: truncar((Math.PI / 2) * sumaD, 3),
+      t3a: truncar((restaD * restaD) / (4 * E), 3),
+      t3c: truncar((sumaD * sumaD) / (4 * E), 3)
+    };
+    const Labierto = truncar(terminos.t1 + terminos.t2 + terminos.t3a, 3);
+    const Lcruzado = truncar(terminos.t1 + terminos.t2 + terminos.t3c, 3);
+
+    // Con los cuatro datos cargados no hay nada que despejar: avisar si no
+    // cumplen n₁·d₁ = n₂·d₂ (más de 1% de diferencia = probable error de carga).
+    const inconsistente = !incognita &&
+      Math.abs(datos.n1 * datos.d - datos.n2 * datos.D) / (datos.n1 * datos.d) > 0.01;
 
     ultimoResultado = {
       datos: datos, incognita: incognita, i: i, tipoTransmision: tipoTransmision, E: E, Edada: Edada,
-      Labierto: Labierto, Lcruzado: Lcruzado, cantidad: null
+      terminos: terminos, Labierto: Labierto, Lcruzado: Lcruzado, inconsistente: inconsistente, cantidad: null
     };
 
     // ---- Selección de correa (si hay potencia) ----
@@ -302,9 +322,10 @@
       if (pb !== null) pbk = truncar(pb + (adicional !== null ? adicional : 0), 3);
     }
 
-    // 13) Potencia efectiva y cantidad
+    // 13) Potencia efectiva y cantidad. Con Pb = 0 en la tabla (esa polea
+    // ya no transmite potencia a esas rpm) no tiene sentido dividir.
     let pe = null, cantidadExacta = null, cantidad = null;
-    if (pbk !== null && fcl !== null && fc !== null) {
+    if (pbk !== null && pb !== 0 && fcl !== null && fc !== null) {
       pe = truncar(pbk * fcl * fc, 3);
       cantidadExacta = truncar(Pc / pe, 3);
       cantidad = Math.ceil(cantidadExacta);
@@ -398,6 +419,7 @@
 
     salida.appendChild(cont);
     salida.appendChild(esquemaPoleas(r));
+    if (ultimoResultado.inconsistente) agregarAvisoInconsistente();
     if (c) agregarAvisosSeleccion(c);
     else agregarNotaPotencia();
   }
@@ -462,10 +484,7 @@
     });
 
     // Pasos 4 y 5: longitudes
-    const t1 = 2 * r.E;
-    const t2 = (Math.PI / 2) * (d.D + d.d);
-    const t3a = Math.pow(d.D - d.d, 2) / (4 * r.E);
-    const t3c = Math.pow(d.D + d.d, 2) / (4 * r.E);
+    const t1 = r.terminos.t1, t2 = r.terminos.t2, t3a = r.terminos.t3a, t3c = r.terminos.t3c;
     pasos.push({
       titulo: "Longitud de correa — lazo abierto",
       lineas: [
@@ -574,10 +593,11 @@
       pasos.push({
         titulo: "Velocidad tangencial de la correa",
         lineas: [{
-          latex: "V_t = \\dfrac{\\pi \\cdot d \\cdot N}{60 \\cdot 1000} = \\dfrac{\\pi \\cdot " + fmtLatex(d.d) + " \\cdot " + fmtLatex(d.n1) + "}{60000} = \\mathbf{" + fmtLatex(c.vt) + "}\\ \\text{m/s}",
-          texto: "Vt = π·d·N/60000 = " + fmtNum(c.vt) + " m/s"
+          latex: "V_t = \\dfrac{\\pi \\cdot d \\cdot N}{60 \\cdot 1000} = \\dfrac{\\pi \\cdot " + fmtLatex(c.poleaMenorD) + " \\cdot " + fmtLatex(c.poleaMenorN) + "}{60000} = \\mathbf{" + fmtLatex(c.vt) + "}\\ \\text{m/s}",
+          texto: "Vt = π·d·N/60000 = π·" + fmtNum(c.poleaMenorD) + "·" + fmtNum(c.poleaMenorN) + "/60000 = " + fmtNum(c.vt) + " m/s"
         }],
-        nota: c.vt > 30 ? "Atención: Vt supera los 30 m/s, se deberán usar poleas especiales." : "No debe superar los 30 m/s."
+        nota: (c.vt > 30 ? "Atención: Vt supera los 30 m/s, se deberán usar poleas especiales." : "No debe superar los 30 m/s.") +
+          " d y N de la polea menor (" + (c.poleaMenorEsMotor ? "la motora" : "la accionada") + ")."
       });
 
       if (c.pbk !== null) {
@@ -628,6 +648,7 @@
 
     renderPasos(salida, pasos);
     salida.appendChild(esquemaPoleas(ultimoResultado));
+    if (ultimoResultado.inconsistente) agregarAvisoInconsistente();
     if (c) agregarAvisosSeleccion(c);
     else agregarNotaPotencia();
   }
@@ -654,6 +675,23 @@
       salida.appendChild(divLejos);
     }
 
+    if (c.tabla2Res && c.tabla2Res.erratas.length) {
+      c.tabla2Res.erratas.forEach(function (e) {
+        const divE = document.createElement("div");
+        divE.className = "error-msg";
+        divE.textContent = "Ojo: la celda de la Tabla 2 que se usó (sección " + e.seccion + ", fila " + e.n +
+          " rpm) parece una errata de imprenta del catálogo — " + e.nota +
+          ". La app usa el valor tal cual está impreso; consultá con el docente qué valor tomar.";
+        salida.appendChild(divE);
+      });
+    }
+    if (c.pb === 0) {
+      const divCero = document.createElement("div");
+      divCero.className = "error-msg";
+      divCero.textContent = "La Tabla 2 da Pb = 0 para esa polea a esas rpm: la correa no transmite potencia en esas condiciones, así que no se puede calcular la cantidad. Revisá la sección o el diámetro.";
+      salida.appendChild(divCero);
+    }
+
     const dmin = c.seccion ? CORREAS_DATA.diametroMinimo[c.seccion] : null;
     if (dmin && c.poleaMenorD < dmin) {
       const div2 = document.createElement("div");
@@ -667,6 +705,16 @@
       div3.textContent = "La distancia entre ejes E = " + fmtNum(ultimoResultado.E) + " mm no cumple el mínimo l ≥ " + fmtNum(c.lMin) + " mm.";
       salida.appendChild(div3);
     }
+  }
+
+  function agregarAvisoInconsistente() {
+    const d = ultimoResultado.datos;
+    const div = document.createElement("div");
+    div.className = "error-msg";
+    div.textContent = "Los cuatro datos no cumplen n₁·d₁ = n₂·d₂ (" + fmtNum(d.n1) + "·" + fmtNum(d.d) + " = " +
+      fmtNum(d.n1 * d.d) + " ≠ " + fmtNum(d.n2) + "·" + fmtNum(d.D) + " = " + fmtNum(d.n2 * d.D) +
+      "). Revisá si hay un dato mal cargado, o dejá vacía la incógnita para que la app la despeje.";
+    salida.appendChild(div);
   }
 
   function agregarNotaPotencia() {
@@ -690,12 +738,12 @@
 
     const svg =
       '<svg viewBox="0 0 ' + ancho + " " + alto + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Esquema de poleas">' +
-      '<line x1="' + cx1 + '" y1="' + (cy - r1) + '" x2="' + cx2 + '" y2="' + (cy - r2) + '" stroke="#1d5fa8" stroke-width="2"/>' +
-      '<line x1="' + cx1 + '" y1="' + (cy + r1) + '" x2="' + cx2 + '" y2="' + (cy + r2) + '" stroke="#1d5fa8" stroke-width="2"/>' +
-      '<circle cx="' + cx1 + '" cy="' + cy + '" r="' + r1 + '" fill="#e8f0fa" stroke="#16497f" stroke-width="2"/>' +
-      '<circle cx="' + cx2 + '" cy="' + cy + '" r="' + r2 + '" fill="#e8f0fa" stroke="#16497f" stroke-width="2"/>' +
-      '<circle cx="' + cx1 + '" cy="' + cy + '" r="3" fill="#16497f"/>' +
-      '<circle cx="' + cx2 + '" cy="' + cy + '" r="3" fill="#16497f"/>' +
+      '<line x1="' + cx1 + '" y1="' + (cy - r1) + '" x2="' + cx2 + '" y2="' + (cy - r2) + '" stroke="#1d5068" stroke-width="2"/>' +
+      '<line x1="' + cx1 + '" y1="' + (cy + r1) + '" x2="' + cx2 + '" y2="' + (cy + r2) + '" stroke="#1d5068" stroke-width="2"/>' +
+      '<circle cx="' + cx1 + '" cy="' + cy + '" r="' + r1 + '" fill="#e6eef1" stroke="#0c2430" stroke-width="2"/>' +
+      '<circle cx="' + cx2 + '" cy="' + cy + '" r="' + r2 + '" fill="#e6eef1" stroke="#0c2430" stroke-width="2"/>' +
+      '<circle cx="' + cx1 + '" cy="' + cy + '" r="3" fill="#0c2430"/>' +
+      '<circle cx="' + cx2 + '" cy="' + cy + '" r="3" fill="#0c2430"/>' +
       '<text x="' + cx1 + '" y="' + (cy + r1 + 18) + '" text-anchor="middle" font-size="12" fill="#1f2a37">d (motora)</text>' +
       '<text x="' + cx2 + '" y="' + (cy + r2 + 18) + '" text-anchor="middle" font-size="12" fill="#1f2a37">D (accionada)</text>' +
       "</svg>";

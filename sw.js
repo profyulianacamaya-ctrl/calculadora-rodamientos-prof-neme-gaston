@@ -5,7 +5,7 @@
    complejidad de cachearlas también acá.
    Subí este número cada vez que cambies algo (fuerza a los navegadores
    que ya tenían la app instalada a limpiar la copia vieja). */
-const CACHE = "calc-elementos-maquinas-v4";
+const CACHE = "calc-elementos-maquinas-v5";
 
 const ARCHIVOS = [
   "./",

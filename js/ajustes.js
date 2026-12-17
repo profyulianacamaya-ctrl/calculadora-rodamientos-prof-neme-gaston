@@ -433,7 +433,7 @@
       '<svg viewBox="0 0 ' + ancho + " " + alto + '" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Zonas de tolerancia">' +
       '<line x1="20" y1="' + cy + '" x2="' + (ancho - 20) + '" y2="' + cy + '" stroke="#5b6b7c" stroke-width="1.5" stroke-dasharray="6 4"/>' +
       '<text x="' + (ancho - 22) + '" y="' + (cy - 6) + '" text-anchor="end" font-size="11" fill="#5b6b7c">línea cero (Ø nominal)</text>' +
-      zona(70, r.agujero.di, r.agujero.ds, "#e8f0fa", "#1d5fa8", "Agujero " + r.desig.posAgujero + r.desig.itAgujero) +
+      zona(70, r.agujero.di, r.agujero.ds, "#e6eef1", "#1d5068", "Agujero " + r.desig.posAgujero + r.desig.itAgujero) +
       zona(210, r.eje.di, r.eje.ds, "#fdeeee", "#b3261e", "Eje " + r.desig.posEje + r.desig.itEje) +
       "</svg>";
 

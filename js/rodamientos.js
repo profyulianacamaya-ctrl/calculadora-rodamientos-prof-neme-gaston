@@ -487,16 +487,18 @@
       et.aporte = et.alfa / et.Ni;
       invN += et.aporte;
     });
-    const N = 1 / invN;
+    const N = ajustar(1 / invN, cfg);
 
-    // Vida
+    // Vida: cada valor se trunca y el siguiente se calcula con el ya
+    // truncado, igual que en el parcial resuelto del docente
+    // (L = 332,331 hs → LM = 332,331 · 5 = 1661,655 hs → 69,235 días).
     const unaEtapa = etapas.length === 1;
-    const Lhoras = N / (60 * nPrima);
-    const LM = Lhoras * RODAMIENTOS_DATA.factorVidaMedia;
-    const Ldias = Lhoras / horasDia;
-    const LMdias = LM / horasDia;
-    const Lmeses = Ldias / 30;
-    const LMmeses = LMdias / 30;
+    const Lhoras = ajustar(N / (60 * nPrima), cfg);
+    const LM = ajustar(Lhoras * RODAMIENTOS_DATA.factorVidaMedia, cfg);
+    const Ldias = ajustar(Lhoras / horasDia, cfg);
+    const LMdias = ajustar(LM / horasDia, cfg);
+    const Lmeses = ajustar(Ldias / 30, cfg);
+    const LMmeses = ajustar(LMdias / 30, cfg);
 
     ultimoResultado = {
       modo: "vida", cfg: cfg, rod: rod, anillo: anillo, V1: V1, horasDia: horasDia,
@@ -542,7 +544,7 @@
     });
 
     const lineasFc = [{
-      latex: "f_c = \\dfrac{D \\cos \\alpha}{d_m} = \\dfrac{" + fmtLatex(rod.D) + " \\cdot \\cos " + RODAMIENTOS_DATA.alfaGrados + "°}{" + fmtLatex(r.dm, 1) + "} = " + latexR(r.ratio, cfg),
+      latex: "\\dfrac{D \\cos \\alpha}{d_m} = \\dfrac{" + fmtLatex(rod.D) + " \\cdot \\cos " + RODAMIENTOS_DATA.alfaGrados + "°}{" + fmtLatex(r.dm, 1) + "} = " + latexR(r.ratio, cfg),
       texto: "D·cos α/dm = " + fmtNum(rod.D) + "·cos " + RODAMIENTOS_DATA.alfaGrados + "° / " + fmtNum(r.dm, 1) + " = " + fmtR(r.ratio, cfg)
     }];
     if (r.resFc.interpolado) {
@@ -559,7 +561,7 @@
     } else {
       lineasFc.push({
         latex: "\\Rightarrow \\text{por tabla} \\Rightarrow f_c = \\mathbf{" + fmtLatex(r.fc, 0) + "}",
-        texto: "→ por tabla → fc = " + fmtNum(r.fc, 0)
+        texto: "→ por tabla → fc = " + fmtR(r.fc, r.cfg)
       });
     }
     pasos.push({
@@ -567,7 +569,7 @@
       lineas: lineasFc,
       nota: r.resFc.interpolado
         ? "Tabla D·cos(α)/dm: se interpola entre las filas " + fmtNum(r.resFc.x0, 2) + " (fc = " + fmtNum(r.resFc.y0, 0) + ") y " + fmtNum(r.resFc.x1, 2) + " (fc = " + fmtNum(r.resFc.y1, 0) + ")."
-        : "Tabla D·cos(α)/dm: fila " + fmtNum(r.resFc.fila.ratio, 2) + " → fc = " + fmtNum(r.fc, 0) + " (se toma la fila más próxima)."
+        : "Tabla D·cos(α)/dm: fila " + fmtNum(r.resFc.fila.ratio, 2) + " → fc = " + fmtR(r.fc, r.cfg) + " (se toma la fila más próxima)."
     });
 
     pasos.push({
@@ -578,8 +580,8 @@
           texto: "C = 0,0856 · fc · (i·cos α)^0,7 · Z^(2/3) · D^1,8"
         },
         {
-          latex: "C = 0{,}0856 \\cdot " + fmtLatex(r.fc, 0) + " \\cdot (1 \\cdot \\cos 0)^{0{,}7} \\cdot " + fmtLatex(rod.Z, 0) + "^{2/3} \\cdot " + fmtLatex(r.Dcm, 3) + "^{1{,}8} = \\mathbf{" + latexR(r.C, cfg, true) + "}\\ \\text{kg}",
-          texto: "C = 0,0856 · " + fmtNum(r.fc, 0) + " · 1 · " + fmtNum(rod.Z, 0) + "^(2/3) · " + fmtNum(r.Dcm, 3) + "^1,8 = " + fmtR(r.C, cfg, true) + " kg"
+          latex: "C = 0{,}0856 \\cdot " + latexR(r.fc, cfg) + " \\cdot (1 \\cdot \\cos 0)^{0{,}7} \\cdot " + fmtLatex(rod.Z, 0) + "^{2/3} \\cdot " + fmtLatex(r.Dcm, 3) + "^{1{,}8} = \\mathbf{" + latexR(r.C, cfg, true) + "}\\ \\text{kg}",
+          texto: "C = 0,0856 · " + fmtR(r.fc, cfg) + " · 1 · " + fmtNum(rod.Z, 0) + "^(2/3) · " + fmtNum(r.Dcm, 3) + "^1,8 = " + fmtR(r.C, cfg, true) + " kg"
         }
       ],
       nota: "D se expresa en cm: " + rod.D + " mm = " + fmtNum(r.Dcm, 3) + " cm. Z^(2/3) = " + fmtNum(r.factorZ, 4) + " ; D^1,8 = " + fmtNum(r.factorD, 4) + "."
@@ -599,13 +601,13 @@
     cont.appendChild(resumenHero(
       "C = " + fmtR(r.C, cfg, true) + " kg",
       "resumen-info",
-      [["fc", fmtNum(r.fc, 0)], ["dm", fmtNum(r.dm, 1) + " mm"]]
+      [["fc", fmtR(r.fc, r.cfg)], ["dm", fmtNum(r.dm, 1) + " mm"]]
     ));
 
     const cajaRod = caja("Rodamiento " + r.rod.designacion, "caja-generica");
     cajaRod.cuerpo.appendChild(filaDato("Diámetro medio (dm)", fmtNum(r.dm, 1) + " mm"));
     cajaRod.cuerpo.appendChild(filaDato("Razón D·cos α / dm (para leer fc en la tabla)", fmtR(r.ratio, cfg)));
-    cajaRod.cuerpo.appendChild(filaDato("Factor de tabla (fc)", fmtNum(r.fc, 0)));
+    cajaRod.cuerpo.appendChild(filaDato("Factor de tabla (fc)", fmtR(r.fc, r.cfg)));
     cajaRod.cuerpo.appendChild(filaDato("Capacidad de carga dinámica (C)", fmtR(r.C, cfg, true) + " kg", null, true));
     cont.appendChild(cajaRod);
 
@@ -645,7 +647,7 @@
     cajaRod.cuerpo.appendChild(filaDato("Anillo rotante (V₁)", (r.anillo === "interior" ? "interior" : "exterior") + " (" + fmtNum(r.V1, 1) + ")"));
     cajaRod.cuerpo.appendChild(filaDato("Diámetro medio (dm)", fmtNum(r.dm, 1) + " mm"));
     cajaRod.cuerpo.appendChild(filaDato("Razón D·cos α / dm (para leer fc en la tabla)", fmtR(r.ratio, cfg)));
-    cajaRod.cuerpo.appendChild(filaDato("Factor de tabla (fc)", fmtNum(r.fc, 0)));
+    cajaRod.cuerpo.appendChild(filaDato("Factor de tabla (fc)", fmtR(r.fc, r.cfg)));
     cajaRod.cuerpo.appendChild(filaDato("Capacidad de carga dinámica (C)", fmtR(r.C, cfg, true) + " kg", null, true));
     cont.appendChild(cajaRod);
 
